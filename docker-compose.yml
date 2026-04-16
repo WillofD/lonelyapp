@@ -1,0 +1,73 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: lonelyapp_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: lonelyapp_dev
+      POSTGRES_USER: lonelyapp
+      POSTGRES_PASSWORD: lonelyapp_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lonelyapp -d lonelyapp_dev"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: lonelyapp_redis
+    restart: unless-stopped
+    command: redis-server --requirepass lonelyapp_redis_password --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Optional: Redis Commander for Redis GUI (use profile to enable)
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: lonelyapp_redis_commander
+    restart: unless-stopped
+    profiles:
+      - tools
+    environment:
+      - REDIS_HOSTS=local:lonelyapp_redis:6379:0:lonelyapp_redis_password
+    ports:
+      - "8081:8081"
+    depends_on:
+      - redis
+
+  # Optional: pgAdmin for PostgreSQL GUI (use profile to enable)
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: lonelyapp_pgadmin
+    restart: unless-stopped
+    profiles:
+      - tools
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@lonelyapp.local
+      PGADMIN_DEFAULT_PASSWORD: admin
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      - postgres
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  pgadmin_data:
+    driver: local

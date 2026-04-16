@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(wsl --shutdown:*)",
+      "Bash(npm run seed:*)",
+      "Bash(curl:*)"
+    ]
+  }
+}
