@@ -1,4 +1,6 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import {
+  Controller, Get, Post, Body, Query, UseGuards, ForbiddenException,
+} from '@nestjs/common';
 import {
   ApiTags,
   ApiOperation,
@@ -23,38 +25,34 @@ export class WalletController {
   constructor(private readonly walletService: WalletService) {}
 
   @Get()
-  @ApiOperation({
-    summary: 'Get current user wallet',
-    description: 'Returns wallet balance and statistics for the current user',
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'Wallet retrieved successfully',
-    type: WalletResponseDto,
-  })
-  @ApiResponse({ status: 404, description: 'Wallet not found' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiOperation({ summary: 'Get current user wallet' })
+  @ApiResponse({ status: 200, type: WalletResponseDto })
   async getWallet(@CurrentUser() user: User): Promise<WalletResponseDto> {
     return this.walletService.getUserWallet(user.id);
   }
 
   @Get('transactions')
-  @ApiOperation({
-    summary: 'Get wallet transaction history',
-    description:
-      'Returns paginated transaction history with optional filters (type, status, date range)',
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'Transactions retrieved successfully',
-    type: TransactionListResponseDto,
-  })
-  @ApiResponse({ status: 404, description: 'Wallet not found' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiOperation({ summary: 'Get wallet transaction history' })
+  @ApiResponse({ status: 200, type: TransactionListResponseDto })
   async getTransactions(
     @CurrentUser() user: User,
     @Query() dto: ListTransactionsDto,
   ): Promise<TransactionListResponseDto> {
     return this.walletService.getTransactions(user.id, dto);
+  }
+
+  // DEV ONLY — disabled in production
+  @Post('dev/add-credits')
+  @ApiOperation({ summary: '[DEV] Add test credits without payment' })
+  async devAddCredits(
+    @CurrentUser() user: User,
+    @Body() body: { amount: number },
+  ) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new ForbiddenException('Not available in production');
+    }
+    const amount = Math.min(body.amount || 1000, 5000);
+    const newBalance = await this.walletService.addMoney(user.id, amount, null);
+    return { success: true, added: amount, newBalance };
   }
 }

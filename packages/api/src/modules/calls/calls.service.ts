@@ -3,18 +3,29 @@ import {
   Logger,
   BadRequestException,
   NotFoundException,
+  ConflictException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
+import { InjectQueue } from '@nestjs/bull';
 import { Repository } from 'typeorm';
+import { Queue } from 'bull';
 import { Call, CallStatus } from './call.entity';
+import { CallRating } from './call-rating.entity';
 import { WalletService } from '../wallet/wallet.service';
 import { AgentsService } from '../agents/agents.service';
 import { AgoraService } from '../agora/agora.service';
 import {
+  BILLING_QUEUE,
+  RECURRING_CHARGE_JOB,
+  INTERVAL_MS,
+} from './billing.processor';
+import {
   InitiateCallDto,
   InitiateCallResponseDto,
   EndCallResponseDto,
+  RateCallDto,
+  RateCallResponseDto,
 } from './dto';
 
 @Injectable()
@@ -26,6 +37,10 @@ export class CallsService {
   constructor(
     @InjectRepository(Call)
     private callRepository: Repository<Call>,
+    @InjectRepository(CallRating)
+    private ratingRepository: Repository<CallRating>,
+    @InjectQueue(BILLING_QUEUE)
+    private billingQueue: Queue,
     private configService: ConfigService,
     private walletService: WalletService,
     private agentsService: AgentsService,
@@ -88,7 +103,7 @@ export class CallsService {
     const uid = Math.floor(Math.random() * 1000000);
     const agoraToken = this.agoraService.generateToken(channelName, uid);
 
-    // Create call record
+    // Create call record first so we have its UUID for the wallet transaction
     const call = this.callRepository.create({
       userId,
       agentId,
@@ -97,10 +112,26 @@ export class CallsService {
       agoraToken,
       status: CallStatus.INITIATED,
       isFirstCall,
-      totalCharge: 0, // Will be updated when call ends
+      totalCharge: chargeAmount,
     });
 
     await this.callRepository.save(call);
+
+    // Deduct initial charge using the real call UUID
+    await this.walletService.deductCallCharge(userId, chargeAmount, call.id);
+
+    // Schedule recurring billing every 5 minutes (skip for first call)
+    if (!isFirstCall) {
+      await this.billingQueue.add(
+        RECURRING_CHARGE_JOB,
+        { callId: call.id, userId },
+        {
+          repeat: { every: INTERVAL_MS },
+          jobId: `billing-${call.id}`,
+          delay: INTERVAL_MS, // start after first interval
+        },
+      );
+    }
 
     this.logger.log(
       `Call initiated: ${call.id}, User: ${userId}, Agent: ${agentId}, First Call: ${isFirstCall}, Initial Charge: ₹${chargeAmount}`,
@@ -140,18 +171,21 @@ export class CallsService {
       (endedAt.getTime() - startedAt.getTime()) / 1000,
     );
 
-    // Calculate charge (simplified - charged upfront)
-    const totalCharge = call.isFirstCall
-      ? this.firstCallRate
-      : this.regularCallRate;
+    // totalCharge already reflects upfront + all recurring billing cycles
+    const totalCharge = parseFloat(call.totalCharge.toString());
 
     // Update call record
     call.status = CallStatus.ENDED;
     call.endedAt = endedAt;
     call.durationSeconds = durationSeconds;
-    call.totalCharge = totalCharge;
 
     await this.callRepository.save(call);
+
+    // Stop recurring billing job
+    await this.billingQueue.removeRepeatable(RECURRING_CHARGE_JOB, {
+      every: INTERVAL_MS,
+      jobId: `billing-${callId}`,
+    });
 
     // Get remaining balance
     const wallet = await this.walletService.findByUserId(userId);
@@ -196,5 +230,66 @@ export class CallsService {
       order: { createdAt: 'DESC' },
       take: 50,
     });
+  }
+
+  /**
+   * Rate a completed call (1-5 stars)
+   */
+  async rateCall(
+    userId: string,
+    callId: string,
+    dto: RateCallDto,
+  ): Promise<RateCallResponseDto> {
+    const call = await this.callRepository.findOne({
+      where: { id: callId, userId },
+    });
+
+    if (!call) {
+      throw new NotFoundException('Call not found');
+    }
+
+    if (call.status !== CallStatus.ENDED) {
+      throw new BadRequestException('Can only rate completed calls');
+    }
+
+    // Check for existing rating
+    const existing = await this.ratingRepository.findOne({
+      where: { callId },
+    });
+    if (existing) {
+      throw new ConflictException('Call already rated');
+    }
+
+    // Save rating
+    const callRating = this.ratingRepository.create({
+      callId,
+      userId,
+      agentId: call.agentId,
+      rating: dto.rating,
+      review: dto.review,
+      tags: dto.tags,
+    });
+    await this.ratingRepository.save(callRating);
+
+    // Update agent's average rating
+    const agentRatings = await this.ratingRepository
+      .createQueryBuilder('r')
+      .select('AVG(r.rating)', 'avg')
+      .where('r.agentId = :agentId', { agentId: call.agentId })
+      .getRawOne();
+
+    const newAvg = parseFloat(agentRatings.avg) || dto.rating;
+    await this.agentsService.updateRating(call.agentId, newAvg);
+
+    this.logger.log(
+      `Call ${callId} rated ${dto.rating}⭐ by user ${userId}. Agent new avg: ${newAvg.toFixed(2)}`,
+    );
+
+    return {
+      success: true,
+      message: 'Rating submitted successfully',
+      ratingId: callRating.id,
+      agentNewRating: parseFloat(newAvg.toFixed(2)),
+    };
   }
 }

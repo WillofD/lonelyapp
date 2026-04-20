@@ -138,4 +138,14 @@ export class AgentsService {
       where: { id },
     });
   }
+
+  /**
+   * Update agent's average rating
+   */
+  async updateRating(agentId: string, newRating: number): Promise<void> {
+    await this.agentRepository.update(
+      { id: agentId },
+      { rating: parseFloat(newRating.toFixed(2)) },
+    );
+  }
 }

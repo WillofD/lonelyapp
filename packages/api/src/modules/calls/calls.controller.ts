@@ -14,6 +14,8 @@ import {
   InitiateCallDto,
   InitiateCallResponseDto,
   EndCallResponseDto,
+  RateCallDto,
+  RateCallResponseDto,
 } from './dto';
 
 @ApiTags('Calls')
@@ -77,6 +79,24 @@ export class CallsController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async getCallHistory(@CurrentUser() user: User) {
     return this.callsService.getUserCallHistory(user.id);
+  }
+
+  @Post(':id/rate')
+  @ApiOperation({
+    summary: 'Rate a completed call',
+    description: 'Submit 1-5 star rating with optional review and tags after call ends',
+  })
+  @ApiParam({ name: 'id', example: '123e4567-e89b-12d3-a456-426614174000' })
+  @ApiResponse({ status: 201, description: 'Rating submitted', type: RateCallResponseDto })
+  @ApiResponse({ status: 400, description: 'Call not ended yet' })
+  @ApiResponse({ status: 409, description: 'Already rated' })
+  @ApiResponse({ status: 404, description: 'Call not found' })
+  async rateCall(
+    @CurrentUser() user: User,
+    @Param('id') callId: string,
+    @Body() dto: RateCallDto,
+  ): Promise<RateCallResponseDto> {
+    return this.callsService.rateCall(user.id, callId, dto);
   }
 
   @Get(':id')

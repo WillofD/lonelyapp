@@ -1,41 +1,62 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import { useAppSelector, useAppDispatch } from '../../store/hooks';
 import { logout } from '../../store/slices/authSlice';
 import { clearUser } from '../../store/slices/userSlice';
 import { clearWallet } from '../../store/slices/walletSlice';
-import * as SecureStore from 'expo-secure-store';
+import { authApi } from '../../services/api';
+
+const PINK = '#FF6B9D';
 
 const ProfileScreen = () => {
   const dispatch = useAppDispatch();
-  const user = useAppSelector(state => state.user.currentUser);
+  const auth = useAppSelector(s => s.auth);
+  const user = useAppSelector(s => s.user.currentUser);
 
-  const handleLogout = async () => {
-    // Clear secure storage
-    await SecureStore.deleteItemAsync('accessToken');
-    await SecureStore.deleteItemAsync('refreshToken');
-
-    // Clear Redux store
-    dispatch(logout());
-    dispatch(clearUser());
-    dispatch(clearWallet());
+  const handleLogout = () => {
+    Alert.alert('Logout', 'Are you sure?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Logout', style: 'destructive',
+        onPress: async () => {
+          await authApi.logout();
+          dispatch(logout());
+          dispatch(clearUser());
+          dispatch(clearWallet());
+        },
+      },
+    ]);
   };
+
+  const rows = [
+    { label: 'Phone', value: auth.phoneNumber ?? '—' },
+    { label: 'Name', value: user?.name ?? 'Not set' },
+    { label: 'First Call Bonus', value: user?.isFirstCall ? '✅ Available (₹1)' : '✗ Used' },
+  ];
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Profile</Text>
-
-      <View style={styles.infoCard}>
-        <Text style={styles.label}>Phone Number</Text>
-        <Text style={styles.value}>{user?.phoneNumber || 'N/A'}</Text>
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>Profile</Text>
       </View>
 
-      <View style={styles.infoCard}>
-        <Text style={styles.label}>Languages</Text>
-        <Text style={styles.value}>{user?.languages?.join(', ') || 'N/A'}</Text>
+      <View style={styles.avatarSection}>
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>{(auth.phoneNumber ?? '?').slice(-2)}</Text>
+        </View>
+        <Text style={styles.userId}>ID: {auth.userId?.slice(0, 8)}...</Text>
       </View>
 
-      <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
+      <View style={styles.cards}>
+        {rows.map(r => (
+          <View key={r.label} style={styles.row}>
+            <Text style={styles.rowLabel}>{r.label}</Text>
+            <Text style={styles.rowValue}>{r.value}</Text>
+          </View>
+        ))}
+      </View>
+
+      <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
         <Text style={styles.logoutText}>Logout</Text>
       </TouchableOpacity>
     </View>
@@ -43,46 +64,32 @@ const ProfileScreen = () => {
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 24,
-    paddingTop: 60,
+  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  header: {
+    backgroundColor: '#fff', paddingHorizontal: 20, paddingTop: 56,
+    paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: '#F3F4F6',
   },
-  title: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#1F2937',
-    marginBottom: 24,
+  headerTitle: { fontSize: 22, fontWeight: 'bold', color: '#1F2937' },
+  avatarSection: { alignItems: 'center', paddingVertical: 28 },
+  avatar: {
+    width: 80, height: 80, borderRadius: 40,
+    backgroundColor: PINK, alignItems: 'center', justifyContent: 'center', marginBottom: 8,
   },
-  infoCard: {
-    backgroundColor: '#F3F4F6',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
+  avatarText: { color: '#fff', fontSize: 28, fontWeight: 'bold' },
+  userId: { fontSize: 12, color: '#9CA3AF' },
+  cards: { marginHorizontal: 16, gap: 2 },
+  row: {
+    backgroundColor: '#fff', paddingHorizontal: 16, paddingVertical: 14,
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    borderBottomWidth: 1, borderBottomColor: '#F9FAFB',
   },
-  label: {
-    fontSize: 14,
-    color: '#6B7280',
-    marginBottom: 4,
+  rowLabel: { fontSize: 14, color: '#6B7280' },
+  rowValue: { fontSize: 15, fontWeight: '600', color: '#1F2937' },
+  logoutBtn: {
+    margin: 24, backgroundColor: '#FEE2E2', paddingVertical: 15,
+    borderRadius: 12, alignItems: 'center',
   },
-  value: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#1F2937',
-  },
-  logoutButton: {
-    backgroundColor: '#EF4444',
-    paddingVertical: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginTop: 32,
-  },
-  logoutText: {
-    color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: '600',
-  },
+  logoutText: { color: '#EF4444', fontSize: 16, fontWeight: '700' },
 });
 
 export default ProfileScreen;

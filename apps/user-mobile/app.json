@@ -3,23 +3,23 @@
     "name": "LonelyApp",
     "slug": "lonelyapp-user",
     "version": "1.0.0",
+    "sdkVersion": "54.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "newArchEnabled": true,
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
       "backgroundColor": "#FF6B9D"
     },
-    "assetBundlePatterns": [
-      "**/*"
-    ],
+    "assetBundlePatterns": ["**/*"],
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.lonelyapp.user",
       "infoPlist": {
-        "NSCameraUsageDescription": "LonelyApp needs access to your camera for video calls.",
-        "NSMicrophoneUsageDescription": "LonelyApp needs access to your microphone for audio and video calls."
+        "NSCameraUsageDescription": "LonelyApp needs camera access for video calls.",
+        "NSMicrophoneUsageDescription": "LonelyApp needs microphone access for calls."
       }
     },
     "android": {
@@ -29,32 +29,22 @@
         "backgroundColor": "#FF6B9D"
       },
       "permissions": [
-        "CAMERA",
-        "RECORD_AUDIO",
-        "INTERNET",
-        "ACCESS_NETWORK_STATE",
-        "VIBRATE",
-        "POST_NOTIFICATIONS"
-      ],
-      "googleServicesFile": "./google-services.json"
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.VIBRATE",
+        "android.permission.POST_NOTIFICATIONS"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-secure-store",
-      [
-        "expo-notifications",
-        {
-          "icon": "./assets/notification-icon.png",
-          "color": "#FF6B9D"
-        }
-      ]
+      "expo-secure-store"
     ],
     "extra": {
-      "eas": {
-        "projectId": "your-project-id"
-      }
+      "apiUrl": "http://192.168.0.3:3000/api/v1"
     }
   }
 }

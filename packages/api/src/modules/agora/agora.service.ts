@@ -13,45 +13,35 @@ export class AgoraService {
     this.appId = this.configService.get('AGORA_APP_ID') || '';
     this.appCertificate = this.configService.get('AGORA_APP_CERTIFICATE') || '';
     this.tokenExpiration =
-      parseInt(this.configService.get('AGORA_TOKEN_EXPIRATION_SECONDS')) ||
-      3600;
+      parseInt(this.configService.get('AGORA_TOKEN_EXPIRATION_SECONDS')) || 3600;
   }
 
-  /**
-   * Generate Agora RTC token for voice/video call
-   */
   generateToken(channelName: string, uid: number): string {
-    const role = RtcRole.PUBLISHER;
-    const currentTimestamp = Math.floor(Date.now() / 1000);
-    const privilegeExpiredTs = currentTimestamp + this.tokenExpiration;
+    // No-auth mode: if no certificate, return empty string
+    // (works when App Certificate is disabled in Agora console)
+    if (!this.appCertificate) {
+      this.logger.log(`No-auth mode: skipping token for channel ${channelName}`);
+      return '';
+    }
 
+    const privilegeExpiredTs = Math.floor(Date.now() / 1000) + this.tokenExpiration;
     const token = RtcTokenBuilder.buildTokenWithUid(
       this.appId,
       this.appCertificate,
       channelName,
       uid,
-      role,
+      RtcRole.PUBLISHER,
       privilegeExpiredTs,
     );
 
-    this.logger.log(
-      `Generated Agora token for channel: ${channelName}, uid: ${uid}`,
-    );
-
+    this.logger.log(`Generated Agora token for channel: ${channelName}, uid: ${uid}`);
     return token;
   }
 
-  /**
-   * Generate unique channel name for call
-   */
   generateChannelName(userId: string, agentId: string): string {
-    const timestamp = Date.now();
-    return `call_${userId}_${agentId}_${timestamp}`;
+    return `call_${userId}_${agentId}_${Date.now()}`;
   }
 
-  /**
-   * Get Agora App ID (for frontend)
-   */
   getAppId(): string {
     return this.appId;
   }

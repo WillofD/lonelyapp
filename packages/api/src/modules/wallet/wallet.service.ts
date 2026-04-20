@@ -164,7 +164,7 @@ export class WalletService {
   async addMoney(
     userId: string,
     amount: number,
-    paymentId: string,
+    paymentId: string | null,
   ): Promise<number> {
     const wallet = await this.walletRepository.findOne({
       where: {
@@ -189,12 +189,9 @@ export class WalletService {
       balanceBefore,
       balanceAfter,
       status: TransactionStatus.COMPLETED,
-      description: `Added ₹${amount} to wallet via Razorpay`,
-      paymentId,
-      metadata: {
-        source: 'razorpay',
-        paymentId,
-      },
+      description: `Added ₹${amount} to wallet${paymentId ? ' via Razorpay' : ' (dev/test)'}`,
+      paymentId: paymentId ?? undefined,
+      metadata: paymentId ? { source: 'razorpay', paymentId } : { source: 'dev' },
     });
 
     await this.transactionRepository.save(transaction);
@@ -206,6 +203,55 @@ export class WalletService {
 
     this.logger.log(
       `Added ₹${amount} to wallet for user ${userId}. New balance: ₹${balanceAfter}`,
+    );
+
+    return balanceAfter;
+  }
+
+  /**
+   * Deduct recurring call charge from wallet
+   */
+  async deductCallCharge(
+    userId: string,
+    amount: number,
+    callId: string,
+  ): Promise<number> {
+    const wallet = await this.walletRepository.findOne({
+      where: { userId, type: WalletType.USER, isActive: true },
+    });
+
+    if (!wallet) {
+      throw new NotFoundException('Wallet not found');
+    }
+
+    const balanceBefore = parseFloat(wallet.balance.toString());
+
+    if (balanceBefore < amount) {
+      throw new BadRequestException(
+        `Insufficient balance. Required: ₹${amount}, Available: ₹${balanceBefore}`,
+      );
+    }
+
+    const balanceAfter = balanceBefore - amount;
+
+    const transaction = this.transactionRepository.create({
+      walletId: wallet.id,
+      type: TransactionType.CALL_CHARGE,
+      amount,
+      balanceBefore,
+      balanceAfter,
+      status: TransactionStatus.COMPLETED,
+      description: `Call charge ₹${amount} for call ${callId}`,
+      callId,
+    });
+
+    await this.transactionRepository.save(transaction);
+
+    wallet.balance = balanceAfter;
+    await this.walletRepository.save(wallet);
+
+    this.logger.log(
+      `Deducted ₹${amount} for call ${callId}. New balance: ₹${balanceAfter}`,
     );
 
     return balanceAfter;
