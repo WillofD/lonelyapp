@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
 import {
   Text, TextInput, StyleSheet, TouchableOpacity,
-  Alert, ActivityIndicator, KeyboardAvoidingView, Platform,
+  Alert, ActivityIndicator, KeyboardAvoidingView, Platform, View, StatusBar,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRoute, RouteProp, useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
+import { Ionicons } from '@expo/vector-icons';
 import { AuthStackParamList } from '../../navigation/AuthNavigator';
 import { authApi } from '../../services/api';
 import { useAppDispatch } from '../../store/hooks';
 import { setCredentials } from '../../store/slices/authSlice';
 import { setUser } from '../../store/slices/userSlice';
+import { COLORS } from '../../constants/theme';
 
 type RoutePropType = RouteProp<AuthStackParamList, 'OTPVerification'>;
 type Nav = StackNavigationProp<AuthStackParamList, 'OTPVerification'>;
@@ -66,71 +69,124 @@ const OTPVerificationScreen = () => {
     }
   };
 
+  const isReady = otp.length === 6;
+
   return (
     <KeyboardAvoidingView
-      style={styles.container}
+      style={{ flex: 1 }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <TouchableOpacity style={styles.back} onPress={() => navigation.goBack()}>
-        <Text style={styles.backText}>← Back</Text>
-      </TouchableOpacity>
+      <View style={styles.container}>
+        <StatusBar barStyle="light-content" backgroundColor={COLORS.bg} />
+        <LinearGradient
+          colors={['#18092A', COLORS.bg]}
+          style={StyleSheet.absoluteFillObject}
+        />
 
-      <Text style={styles.title}>Verify Code</Text>
-      <Text style={styles.subtitle}>
-        Enter the 6-digit code sent to{'\n'}{phoneNumber}
-      </Text>
+        <TouchableOpacity style={styles.back} onPress={() => navigation.goBack()}>
+          <View style={styles.backBtn}>
+            <Ionicons name="chevron-back" size={22} color={COLORS.textPrimary} />
+          </View>
+        </TouchableOpacity>
 
-      <TextInput
-        style={styles.otpInput}
-        placeholder="000000"
-        keyboardType="number-pad"
-        maxLength={6}
-        value={otp}
-        onChangeText={setOtp}
-        editable={!loading}
-        autoFocus
-        placeholderTextColor="#D1D5DB"
-      />
+        <View style={styles.content}>
+          <LinearGradient
+            colors={['#FF8FA3', '#C84B99']}
+            style={styles.iconGrad}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+          >
+            <Ionicons name="shield-checkmark" size={28} color="#fff" />
+          </LinearGradient>
 
-      <TouchableOpacity
-        style={[styles.button, (loading || otp.length !== 6) && styles.buttonDisabled]}
-        onPress={handleVerifyOTP}
-        disabled={loading || otp.length !== 6}
-      >
-        {loading
-          ? <ActivityIndicator color="#fff" />
-          : <Text style={styles.buttonText}>Verify & Continue</Text>
-        }
-      </TouchableOpacity>
+          <Text style={styles.title}>Verify Code</Text>
+          <Text style={styles.sub}>
+            Enter the 6-digit code sent to{'\n'}
+            <Text style={styles.phoneHighlight}>{phoneNumber}</Text>
+          </Text>
 
-      <TouchableOpacity style={styles.resendBtn} onPress={handleResend} disabled={resending}>
-        <Text style={styles.resendText}>
-          {resending ? 'Sending...' : "Didn't receive it? Resend Code"}
-        </Text>
-      </TouchableOpacity>
+          <TextInput
+            style={[styles.otpInput, isReady && styles.otpInputReady]}
+            placeholder="● ● ● ● ● ●"
+            placeholderTextColor={COLORS.textMuted}
+            keyboardType="number-pad"
+            maxLength={6}
+            value={otp}
+            onChangeText={v => {
+              setOtp(v);
+              if (v.length === 6) handleVerifyOTP();
+            }}
+            editable={!loading}
+            autoFocus
+          />
+
+          <TouchableOpacity style={styles.resendRow} onPress={handleResend} disabled={resending}>
+            <Text style={styles.resendText}>
+              {resending ? 'Sending...' : "Didn't receive it?"}
+            </Text>
+            {!resending && <Text style={styles.resendLink}>  Resend Code</Text>}
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.footer}>
+          <TouchableOpacity
+            onPress={handleVerifyOTP}
+            disabled={loading || !isReady}
+            activeOpacity={0.85}
+          >
+            <LinearGradient
+              colors={isReady ? ['#FF8FA3', '#FF6B9D', '#C84B99'] : [COLORS.surface2, COLORS.surface2]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={[styles.verifyBtn, !isReady && styles.btnDisabled]}
+            >
+              {loading ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <>
+                  <Text style={[styles.verifyText, !isReady && styles.verifyTextDim]}>Verify & Continue</Text>
+                  <Ionicons name="checkmark-circle" size={20} color={isReady ? '#fff' : COLORS.textMuted} />
+                </>
+              )}
+            </LinearGradient>
+          </TouchableOpacity>
+        </View>
+      </View>
     </KeyboardAvoidingView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff', paddingHorizontal: 24, paddingTop: 60 },
-  back: { marginBottom: 32 },
-  backText: { fontSize: 16, color: '#FF6B9D', fontWeight: '600' },
-  title: { fontSize: 32, fontWeight: 'bold', color: '#1F2937', marginBottom: 8 },
-  subtitle: { fontSize: 16, color: '#6B7280', marginBottom: 40, lineHeight: 24 },
+  container: { flex: 1, backgroundColor: COLORS.bg },
+  back: { position: 'absolute', top: 56, left: 20, zIndex: 10 },
+  backBtn: {
+    width: 40, height: 40, borderRadius: 12,
+    backgroundColor: COLORS.surface2, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, borderColor: COLORS.border,
+  },
+  content: { flex: 1, paddingHorizontal: 28, paddingTop: 120 },
+  iconGrad: { width: 64, height: 64, borderRadius: 20, alignItems: 'center', justifyContent: 'center', marginBottom: 24 },
+  title: { fontSize: 32, fontWeight: '800', color: COLORS.textPrimary, letterSpacing: -0.8, marginBottom: 10 },
+  sub: { fontSize: 15, color: COLORS.textSecondary, lineHeight: 22, marginBottom: 36 },
+  phoneHighlight: { color: COLORS.primary, fontWeight: '700' },
   otpInput: {
-    backgroundColor: '#F3F4F6', paddingHorizontal: 16, paddingVertical: 20,
-    borderRadius: 12, fontSize: 32, textAlign: 'center', letterSpacing: 12,
-    marginBottom: 32, color: '#1F2937',
+    backgroundColor: COLORS.surface, borderWidth: 1.5, borderColor: COLORS.border,
+    borderRadius: 16, paddingHorizontal: 20, paddingVertical: 22,
+    fontSize: 30, textAlign: 'center', letterSpacing: 14, color: COLORS.textPrimary,
+    marginBottom: 24,
   },
-  button: {
-    backgroundColor: '#FF6B9D', paddingVertical: 16, borderRadius: 12,
-    alignItems: 'center', height: 56, justifyContent: 'center',
+  otpInputReady: { borderColor: COLORS.primary },
+  resendRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  resendText: { color: COLORS.textSecondary, fontSize: 14 },
+  resendLink: { color: COLORS.primary, fontSize: 14, fontWeight: '700' },
+  footer: { paddingHorizontal: 28, paddingBottom: 44 },
+  verifyBtn: {
+    borderRadius: 18, paddingVertical: 18,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
   },
-  buttonDisabled: { opacity: 0.5 },
-  buttonText: { color: '#fff', fontSize: 18, fontWeight: '600' },
-  resendBtn: { alignItems: 'center', paddingVertical: 16 },
-  resendText: { color: '#FF6B9D', fontSize: 16, fontWeight: '500' },
+  btnDisabled: { opacity: 0.65 },
+  verifyText: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  verifyTextDim: { color: COLORS.textMuted },
 });
 
 export default OTPVerificationScreen;

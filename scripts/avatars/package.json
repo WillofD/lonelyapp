@@ -1,0 +1,13 @@
+{
+  "name": "lonelyapp-avatar-scripts",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "crop": "node crop-avatars.js",
+    "upload": "node upload-avatars.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.39.0",
+    "sharp": "^0.33.2"
+  }
+}

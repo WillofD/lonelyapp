@@ -1,17 +1,20 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
-  View, Text, FlatList, StyleSheet, TouchableOpacity,
-  ActivityIndicator, RefreshControl, Alert, Image,
+  View, Text, FlatList, StyleSheet, TouchableOpacity, Image,
+  ActivityIndicator, RefreshControl, Alert, StatusBar,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
+import { Ionicons } from '@expo/vector-icons';
 import { agentsApi, Agent } from '../../services/api/agents.api';
 import { callsApi } from '../../services/api/calls.api';
 import { RootStackParamList } from '../../navigation/RootNavigator';
+import LogoMark from '../../components/LogoMark';
+import { COLORS } from '../../constants/theme';
+import { getAgentAvatar } from '../../utils/avatarUtils';
 
 type NavProp = StackNavigationProp<RootStackParamList, 'Main'>;
-
-const PINK = '#FF6B9D';
 
 const AgentCard = ({ agent, onCall }: { agent: Agent; onCall: (type: 'audio' | 'video') => void }) => {
   const isOnline = agent.status === 'active';
@@ -19,48 +22,66 @@ const AgentCard = ({ agent, onCall }: { agent: Agent; onCall: (type: 'audio' | '
 
   return (
     <View style={styles.card}>
-      <View style={styles.avatarWrap}>
-        {agent.profileImage
-          ? <Image source={{ uri: agent.profileImage }} style={styles.avatar} />
-          : (
-            <View style={[styles.avatar, styles.avatarPlaceholder]}>
-              <Text style={styles.avatarInitial}>{agent.name.charAt(0)}</Text>
-            </View>
-          )
-        }
-        <View style={[styles.statusDot, isOnline ? styles.dotOnline : isBusy ? styles.dotBusy : styles.dotOffline]} />
+      {/* Avatar */}
+      <View style={[styles.avatarWrap, isOnline && styles.avatarWrapOnline]}>
+        <Image
+          source={{ uri: agent.profileImage || getAgentAvatar(agent.name, agent.languages) }}
+          style={styles.avatar}
+          resizeMode="cover"
+        />
       </View>
 
-      <View style={styles.cardMid}>
-        <Text style={styles.agentName}>{agent.name}, {agent.age}</Text>
-        <View style={styles.ratingRow}>
-          <Text style={styles.star}>★</Text>
-          <Text style={styles.ratingText}>{agent.rating.toFixed(1)}</Text>
-          <Text style={styles.callsText}>  {agent.totalCalls} calls</Text>
+      {/* Info */}
+      <View style={styles.cardInfo}>
+        <View style={styles.nameRow}>
+          <Text style={styles.agentName}>{agent.name}</Text>
+          <Text style={styles.agentAge}>, {agent.age}</Text>
+        </View>
+        <View style={styles.metaRow}>
+          {isOnline ? (
+            <View style={styles.onlineBadge}>
+              <View style={styles.onlineDot} />
+              <Text style={styles.onlineBadgeText}>Online</Text>
+            </View>
+          ) : isBusy ? (
+            <View style={[styles.onlineBadge, styles.busyBadge]}>
+              <Text style={styles.busyBadgeText}>Busy</Text>
+            </View>
+          ) : (
+            <Text style={styles.offlineText}>Offline</Text>
+          )}
+          <View style={styles.ratingPill}>
+            <Ionicons name="star" size={10} color={COLORS.gold} />
+            <Text style={styles.ratingText}>{agent.rating.toFixed(1)}</Text>
+          </View>
         </View>
         <View style={styles.langRow}>
-          {agent.languages.slice(0, 3).map(l => (
-            <View key={l} style={styles.langChip}>
-              <Text style={styles.langText}>{l.toUpperCase()}</Text>
-            </View>
+          {agent.languages.slice(0, 2).map(l => (
+            <Text key={l} style={styles.langText}>{l}</Text>
           ))}
         </View>
-        <Text style={styles.bio} numberOfLines={2}>{agent.bio}</Text>
       </View>
 
-      {isOnline && (
+      {/* Call buttons */}
+      {isOnline ? (
         <View style={styles.callBtns}>
-          <TouchableOpacity style={styles.callBtn} onPress={() => onCall('video')}>
-            <Text style={styles.callBtnIcon}>📹</Text>
+          <TouchableOpacity style={styles.videoCallBtn} onPress={() => onCall('video')} activeOpacity={0.8}>
+            <LinearGradient
+              colors={['#FF8FA3', '#C84B99']}
+              style={styles.callBtnGrad}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+            >
+              <Ionicons name="videocam" size={15} color="#fff" />
+            </LinearGradient>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.callBtn, styles.callBtnAudio]} onPress={() => onCall('audio')}>
-            <Text style={styles.callBtnIcon}>📞</Text>
+          <TouchableOpacity style={styles.audioCallBtn} onPress={() => onCall('audio')} activeOpacity={0.8}>
+            <Ionicons name="call" size={15} color={COLORS.green} />
           </TouchableOpacity>
         </View>
-      )}
-      {isBusy && (
-        <View style={styles.busyBadge}>
-          <Text style={styles.busyText}>Busy</Text>
+      ) : (
+        <View style={styles.unavailableIcon}>
+          <Ionicons name="time-outline" size={20} color={COLORS.textMuted} />
         </View>
       )}
     </View>
@@ -88,8 +109,10 @@ const HomeScreen = () => {
         setPage(currentPage + 1);
       }
       setHasMore(currentPage < res.totalPages);
-    } catch {
-      Alert.alert('Error', 'Could not load agents');
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || 'Could not load companions';
+      Alert.alert('Error', msg);
+      console.error('loadAgents error:', err);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -139,7 +162,7 @@ const HomeScreen = () => {
         ]
       );
     } catch (err: any) {
-      Alert.alert('No Match', err?.response?.data?.message || 'No agents available right now');
+      Alert.alert('No Match', err?.response?.data?.message || 'No companions available right now');
     } finally {
       setActionLoading(false);
     }
@@ -147,9 +170,11 @@ const HomeScreen = () => {
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={PINK} />
-        <Text style={styles.loadingText}>Finding friends for you...</Text>
+      <View style={styles.loadingScreen}>
+        <StatusBar barStyle="light-content" backgroundColor={COLORS.bg} />
+        <LinearGradient colors={['#1B0A2C', COLORS.bg]} style={StyleSheet.absoluteFillObject} />
+        <ActivityIndicator size="large" color={COLORS.primary} />
+        <Text style={styles.loadingText}>Finding companions for you...</Text>
       </View>
     );
   }
@@ -158,97 +183,163 @@ const HomeScreen = () => {
 
   return (
     <View style={styles.container}>
+      <StatusBar barStyle="light-content" backgroundColor="#130920" />
+
+      {/* Header */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.headerTitle}>Find a Friend 👋</Text>
-          <Text style={styles.headerSub}>{onlineCount} agent{onlineCount !== 1 ? 's' : ''} online now</Text>
+        <LinearGradient
+          colors={['#130920', '#0D0E1C']}
+          style={StyleSheet.absoluteFillObject}
+        />
+        <View style={styles.headerTop}>
+          <LogoMark size={32} showText horizontal textColor={COLORS.textPrimary} />
+          <View style={styles.onlinePill}>
+            <View style={styles.onlineDotHeader} />
+            <Text style={styles.onlinePillText}>{onlineCount} online</Text>
+          </View>
         </View>
-        <TouchableOpacity style={styles.matchBtn} onPress={handleFindMatch} disabled={actionLoading}>
-          {actionLoading
-            ? <ActivityIndicator color="#fff" size="small" />
-            : <Text style={styles.matchBtnText}>✨ Match Me</Text>
-          }
-        </TouchableOpacity>
+        <Text style={styles.headerHeadline}>
+          Feeling Lonely?{'\n'}
+          <Text style={styles.headerAccent}>Give a Call</Text>
+        </Text>
       </View>
 
+      {/* List */}
       <FlatList
         data={agents}
         keyExtractor={a => a.id}
         renderItem={({ item }) => (
           <AgentCard agent={item} onCall={(type) => handleCall(item, type)} />
         )}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={PINK} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={COLORS.primary}
+            colors={[COLORS.primary]}
+          />
+        }
         onEndReached={() => { if (hasMore && !loading) loadAgents(); }}
         onEndReachedThreshold={0.3}
         contentContainerStyle={styles.list}
+        showsVerticalScrollIndicator={false}
         ListEmptyComponent={
-          <View style={styles.center}>
-            <Text style={styles.emptyText}>No agents available right now 😔</Text>
+          <View style={styles.emptyState}>
+            <Ionicons name="heart-dislike-outline" size={52} color={COLORS.textMuted} />
+            <Text style={styles.emptyText}>No companions available</Text>
+            <Text style={styles.emptySub}>Pull down to refresh</Text>
           </View>
         }
       />
+
+      {/* Find a Friend — compact centered pill at bottom */}
+      <View style={styles.bottomCta}>
+        <TouchableOpacity onPress={handleFindMatch} disabled={actionLoading} activeOpacity={0.88}>
+          <LinearGradient
+            colors={['#FF8FA3', '#FF6B9D', '#C84B99']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.findBtnGrad}
+          >
+            {actionLoading ? (
+              <ActivityIndicator color="#fff" size="small" />
+            ) : (
+              <>
+                <Ionicons name="sparkles" size={16} color="#fff" />
+                <Text style={styles.findBtnText}>Find a Friend</Text>
+              </>
+            )}
+          </LinearGradient>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 80 },
-  loadingText: { color: '#6B7280', marginTop: 12, fontSize: 15 },
+  container: { flex: 1, backgroundColor: COLORS.bg },
+  loadingScreen: { flex: 1, backgroundColor: COLORS.bg, alignItems: 'center', justifyContent: 'center', gap: 16 },
+  loadingText: { color: COLORS.textSecondary, fontSize: 15 },
+
   header: {
-    backgroundColor: '#fff', paddingHorizontal: 20, paddingTop: 56, paddingBottom: 16,
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    borderBottomWidth: 1, borderBottomColor: '#F3F4F6',
+    paddingTop: 52, paddingHorizontal: 22, paddingBottom: 18,
+    borderBottomWidth: 1, borderBottomColor: COLORS.border, overflow: 'hidden',
   },
-  headerTitle: { fontSize: 22, fontWeight: 'bold', color: '#1F2937' },
-  headerSub: { fontSize: 13, color: '#6B7280', marginTop: 2 },
-  matchBtn: {
-    backgroundColor: PINK, paddingHorizontal: 16, paddingVertical: 10,
-    borderRadius: 20, minWidth: 110, alignItems: 'center',
+  headerTop: {
+    flexDirection: 'row', justifyContent: 'space-between',
+    alignItems: 'center', marginBottom: 14,
   },
-  matchBtnText: { color: '#fff', fontWeight: '700', fontSize: 14 },
-  list: { padding: 12, paddingBottom: 20 },
+  onlinePill: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: COLORS.surface2, paddingHorizontal: 12, paddingVertical: 6,
+    borderRadius: 20, borderWidth: 1, borderColor: COLORS.border,
+  },
+  onlineDotHeader: { width: 7, height: 7, borderRadius: 4, backgroundColor: COLORS.green },
+  onlinePillText: { color: COLORS.textSecondary, fontWeight: '600', fontSize: 12 },
+  headerHeadline: { fontSize: 27, fontWeight: '800', color: COLORS.textPrimary, lineHeight: 35, letterSpacing: -0.5 },
+  headerAccent: { color: COLORS.primary },
+
+  list: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 96 },
+
   card: {
-    backgroundColor: '#fff', borderRadius: 16, padding: 14,
-    flexDirection: 'row', alignItems: 'center', marginBottom: 10,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06, shadowRadius: 4, elevation: 2,
+    backgroundColor: COLORS.surface,
+    borderRadius: 18, marginBottom: 10,
+    flexDirection: 'row', alignItems: 'center',
+    padding: 14, gap: 14,
+    borderWidth: 1, borderColor: COLORS.border,
   },
-  avatarWrap: { position: 'relative', marginRight: 12 },
-  avatar: { width: 60, height: 60, borderRadius: 30 },
-  avatarPlaceholder: { backgroundColor: '#FCE7F3', alignItems: 'center', justifyContent: 'center' },
-  avatarInitial: { fontSize: 24, fontWeight: 'bold', color: PINK },
-  statusDot: {
-    width: 13, height: 13, borderRadius: 7,
-    position: 'absolute', bottom: 1, right: 1,
-    borderWidth: 2, borderColor: '#fff',
+  avatarWrap: {
+    borderRadius: 32, borderWidth: 2, borderColor: COLORS.border, overflow: 'hidden',
   },
-  dotOnline: { backgroundColor: '#10B981' },
-  dotBusy: { backgroundColor: '#F59E0B' },
-  dotOffline: { backgroundColor: '#9CA3AF' },
-  cardMid: { flex: 1 },
-  agentName: { fontSize: 16, fontWeight: '700', color: '#1F2937', marginBottom: 3 },
-  ratingRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 5 },
-  star: { color: '#F59E0B', fontSize: 13 },
-  ratingText: { fontSize: 13, fontWeight: '600', color: '#1F2937', marginLeft: 2 },
-  callsText: { fontSize: 12, color: '#9CA3AF' },
-  langRow: { flexDirection: 'row', marginBottom: 5, flexWrap: 'wrap', gap: 4 },
-  langChip: { backgroundColor: '#EFF6FF', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8 },
-  langText: { fontSize: 10, color: '#3B82F6', fontWeight: '600' },
-  bio: { fontSize: 12, color: '#6B7280', lineHeight: 17 },
-  callBtns: { flexDirection: 'column', gap: 8, marginLeft: 8 },
-  callBtn: {
-    backgroundColor: PINK, width: 42, height: 42,
-    borderRadius: 21, alignItems: 'center', justifyContent: 'center',
+  avatarWrapOnline: { borderColor: COLORS.green },
+  avatar: { width: 58, height: 58 },
+
+  cardInfo: { flex: 1 },
+  nameRow: { flexDirection: 'row', alignItems: 'baseline', marginBottom: 5 },
+  agentName: { fontSize: 16, fontWeight: '700', color: COLORS.textPrimary },
+  agentAge: { fontSize: 13, color: COLORS.textSecondary, fontWeight: '500' },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 5 },
+  onlineBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    backgroundColor: 'rgba(0,212,106,0.12)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10,
   },
-  callBtnAudio: { backgroundColor: '#10B981' },
-  callBtnIcon: { fontSize: 18 },
-  busyBadge: {
-    backgroundColor: '#FEF3C7', paddingHorizontal: 10,
-    paddingVertical: 6, borderRadius: 10, marginLeft: 8,
+  onlineDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.green },
+  onlineBadgeText: { color: COLORS.green, fontSize: 11, fontWeight: '700' },
+  busyBadge: { backgroundColor: 'rgba(255,179,71,0.12)' },
+  busyBadgeText: { color: COLORS.gold, fontSize: 11, fontWeight: '700' },
+  offlineText: { color: COLORS.textMuted, fontSize: 11 },
+  ratingPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 3,
+    backgroundColor: 'rgba(255,179,71,0.1)', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 10,
   },
-  busyText: { color: '#D97706', fontWeight: '600', fontSize: 12 },
-  emptyText: { color: '#9CA3AF', fontSize: 16 },
+  ratingText: { color: COLORS.gold, fontSize: 11, fontWeight: '700' },
+  langRow: { flexDirection: 'row', gap: 6 },
+  langText: { color: COLORS.textMuted, fontSize: 11, textTransform: 'capitalize' },
+
+  callBtns: { flexDirection: 'column', gap: 8, alignItems: 'center' },
+  videoCallBtn: { borderRadius: 12, overflow: 'hidden' },
+  callBtnGrad: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  audioCallBtn: {
+    width: 38, height: 38, borderRadius: 12,
+    borderWidth: 1.5, borderColor: COLORS.green,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  unavailableIcon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+
+  emptyState: { alignItems: 'center', paddingTop: 80, gap: 12 },
+  emptyText: { color: COLORS.textSecondary, fontSize: 17, fontWeight: '600' },
+  emptySub: { color: COLORS.textMuted, fontSize: 13 },
+
+  bottomCta: {
+    position: 'absolute', bottom: 18, left: 0, right: 0,
+    alignItems: 'center',
+  },
+  findBtnGrad: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    paddingVertical: 14, paddingHorizontal: 40,
+    borderRadius: 32,
+  },
+  findBtnText: { color: '#fff', fontSize: 15, fontWeight: '800', letterSpacing: 0.2 },
 });
 
 export default HomeScreen;
