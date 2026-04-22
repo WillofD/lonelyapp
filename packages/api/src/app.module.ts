@@ -16,6 +16,7 @@ import { CallsModule } from './modules/calls/calls.module';
 import { PresenceModule } from './modules/presence/presence.module';
 import { WebsocketModule } from './modules/websocket/websocket.module';
 import { MatchingModule } from './modules/matching/matching.module';
+import { AdminModule } from './modules/admin/admin.module';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
@@ -89,6 +90,7 @@ import { TransformInterceptor } from './common/interceptors/transform.intercepto
     PresenceModule,
     WebsocketModule,
     MatchingModule,
+    AdminModule,
     // NotificationsModule,
   ],
   controllers: [AppController],

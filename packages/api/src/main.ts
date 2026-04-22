@@ -13,15 +13,18 @@ async function bootstrap() {
 
   const configService = app.get(ConfigService);
 
-  // Security
-  app.use(helmet());
-  app.use(compression());
-
-  // CORS
+  // CORS — must be before helmet
   app.enableCors({
-    origin: configService.get('CORS_ORIGINS')?.split(',') || '*',
+    origin: (_origin: any, callback: any) => callback(null, true),
     credentials: true,
+    methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+    optionsSuccessStatus: 204,
   });
+
+  // Security
+  app.use(helmet({ crossOriginResourcePolicy: false, contentSecurityPolicy: false }));
+  app.use(compression());
 
   // Global prefix
   app.setGlobalPrefix('api');

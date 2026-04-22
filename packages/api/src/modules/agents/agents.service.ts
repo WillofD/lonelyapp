@@ -213,7 +213,8 @@ export class AgentsService {
     const agent = await this.getMyProfile(userId);
     agent.kycIdDocUrl = dto.kycIdDocUrl;
     agent.kycSelfieUrl = dto.kycSelfieUrl;
-    agent.dateOfBirth = new Date(dto.dateOfBirth);
+    const parsedDob = dto.dateOfBirth ? new Date(dto.dateOfBirth) : null;
+    agent.dateOfBirth = parsedDob && !isNaN(parsedDob.getTime()) ? parsedDob : null;
     if (dto.upiId) agent.upiId = dto.upiId;
     agent.kycStatus = KycStatus.PENDING;
     return this.agentRepository.save(agent);

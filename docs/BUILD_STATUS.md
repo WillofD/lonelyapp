@@ -295,14 +295,77 @@ EXPO_PUBLIC_API_URL=http://localhost:3000/api/v1
 
 ---
 
+---
+
+## Work Done in April 22 Chat Session (Admin Panel)
+
+### Backend — `packages/api/src/modules/admin/`
+
+New admin module (`AdminModule`) — registered in `app.module.ts`:
+
+| File | What it does |
+|------|-------------|
+| `admin.module.ts` | Module with TypeORM repos: AdminUser, Agent, User, Call, WalletTransaction |
+| `admin.service.ts` | All admin business logic |
+| `admin.controller.ts` | All admin HTTP endpoints |
+| `guards/admin-jwt.guard.ts` | Checks JWT has `type: 'admin'` — separate from user JWT |
+| `dto/admin.dto.ts` | DTOs: AdminLoginDto, KycReviewDto, UpdateHostStatusDto, UpdateUserStatusDto |
+
+#### Admin Endpoints (`/admin/...`)
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| POST | `/admin/auth/login` | Public | Email+password → 8h admin JWT |
+| GET | `/admin/dashboard/stats` | AdminJWT | Overview stats |
+| GET | `/admin/kyc/pending` | AdminJWT | All hosts with kycStatus=pending |
+| PATCH | `/admin/kyc/:agentId/review` | AdminJWT | `{ action, reason? }` — approve/reject |
+| GET | `/admin/hosts` | AdminJWT | Paginated host list, search+status filter |
+| GET | `/admin/hosts/:id` | AdminJWT | Single host detail |
+| PATCH | `/admin/hosts/:id/status` | AdminJWT | Suspend/activate host |
+| GET | `/admin/users` | AdminJWT | Paginated user list, search+status filter |
+| GET | `/admin/users/:id` | AdminJWT | Single user detail |
+| PATCH | `/admin/users/:id/status` | AdminJWT | Ban/unban user |
+| GET | `/admin/calls` | AdminJWT | Paginated call logs |
+| GET | `/admin/transactions` | AdminJWT | Paginated transaction list |
+| GET | `/admin/analytics/revenue` | AdminJWT | Daily revenue + totals, range: 7d/30d/90d |
+
+### Admin Dashboard — `apps/admin-dashboard/` (Next.js 14 App Router)
+
+| Page | Route | Description |
+|------|-------|-------------|
+| Login | `/login` | Email+password form → stores JWT in localStorage |
+| Dashboard | `/` | Stats cards + revenue area chart + KYC alert badge |
+| KYC Review | `/kyc` | Cards per pending host, expand for docs, approve/reject with reason |
+| Hosts | `/hosts` | Table with search, status filter, suspend/reinstate actions |
+| Users | `/users` | Table with search, ban/unban actions |
+| Call Logs | `/calls` | Paginated call log table |
+| Transactions | `/transactions` | Paginated transaction table |
+| Analytics | `/analytics` | Revenue area chart + calls bar chart, 7d/30d/90d toggle |
+
+Supporting files:
+- `lib/api.ts` — typed API client (fetch + auth header)
+- `lib/auth.tsx` — AuthProvider context, login/logout, redirect guard
+- `components/Sidebar.tsx` — nav with KYC badge counter
+- `components/AdminLayout.tsx` — wraps all protected pages
+
+**To start admin dashboard:** `cd apps/admin-dashboard && npm run dev` → http://localhost:3001
+
+**First login:** Seed an admin user in DB manually:
+```sql
+INSERT INTO admin_users (id, email, password_hash, name, role, is_active, created_at, updated_at)
+VALUES (gen_random_uuid(), 'admin@lonelyapp.in', '<bcrypt_hash>', 'Admin', 'super_admin', true, NOW(), NOW());
+```
+
+---
+
 ## What Is NOT Yet Built (Next Tasks)
 
-### Sprint 3 — Admin Panel (`apps/admin-dashboard/`) — HIGH PRIORITY
-- [ ] KYC review queue — approve/reject hosts (this unblocks host go-live)
-- [ ] User/agent management: search, ban, view profile
-- [ ] Call logs metadata table
-- [ ] Transactions dashboard
-- [ ] Revenue analytics charts
+### Sprint 3 — Admin Panel ✅ COMPLETE
+- [x] KYC review queue — approve/reject hosts
+- [x] User/agent management: search, ban/unban, view profile
+- [x] Call logs metadata table
+- [x] Transactions dashboard
+- [x] Revenue analytics charts
 
 ### Sprint 3 — Safety
 - [ ] Report button during active call (`CallScreen.tsx` + `reports.module.ts`)
