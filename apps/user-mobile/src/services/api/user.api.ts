@@ -1,14 +1,10 @@
 import apiClient from './client';
 
-export interface UpdateLanguagesRequest {
-  languages: string[];
-}
-
 export interface UserProfile {
   id: string;
   phoneNumber: string;
   name?: string;
-  languages: string[];
+  language: string;
   isFirstCall: boolean;
   createdAt: string;
 }
@@ -19,8 +15,8 @@ export const userApi = {
     return response.data.data;
   },
 
-  updateLanguages: async (data: UpdateLanguagesRequest) => {
-    const response = await apiClient.patch<{ data: UserProfile }>('/users/me/languages', data);
+  updateLanguage: async (language: string) => {
+    const response = await apiClient.patch<{ data: UserProfile }>('/users/me', { language });
     return response.data.data;
   },
 

@@ -2,14 +2,19 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Alert, StatusBar, ScrollView } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
+import { StackNavigationProp } from '@react-navigation/stack';
 import { useAppSelector, useAppDispatch } from '../../store/hooks';
 import { logout } from '../../store/slices/authSlice';
 import { clearUser } from '../../store/slices/userSlice';
 import { clearWallet } from '../../store/slices/walletSlice';
 import { authApi } from '../../services/api';
 import { COLORS, getPortraitPalette } from '../../constants/theme';
+import { LANGUAGE_LABELS } from '../auth/LanguageSelectionScreen';
+import { RootStackParamList } from '../../navigation/RootNavigator';
 
 const ProfileScreen = () => {
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>();
   const dispatch = useAppDispatch();
   const auth = useAppSelector(s => s.auth);
   const user = useAppSelector(s => s.user.currentUser);
@@ -42,11 +47,19 @@ const ProfileScreen = () => {
     },
   ];
 
-  const settingsRows = [
-    { icon: 'notifications-outline' as const, label: 'Notifications', value: 'On' },
-    { icon: 'lock-closed-outline' as const, label: 'Privacy', value: '' },
-    { icon: 'help-circle-outline' as const, label: 'Help & Support', value: '' },
-    { icon: 'information-circle-outline' as const, label: 'About', value: 'v1.0.0' },
+  const currentLangLabel = LANGUAGE_LABELS[user?.language ?? 'en'] ?? 'English';
+
+  const settingsRows: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; value: string; onPress?: () => void }[] = [
+    {
+      icon: 'language-outline',
+      label: 'Language',
+      value: currentLangLabel,
+      onPress: () => navigation.navigate('LanguageSettings'),
+    },
+    { icon: 'notifications-outline', label: 'Notifications', value: 'On' },
+    { icon: 'lock-closed-outline', label: 'Privacy', value: '' },
+    { icon: 'help-circle-outline', label: 'Help & Support', value: '' },
+    { icon: 'information-circle-outline', label: 'About', value: 'v1.0.0' },
   ];
 
   return (
@@ -108,7 +121,8 @@ const ProfileScreen = () => {
               <TouchableOpacity
                 key={row.label}
                 style={[styles.cardRow, idx < settingsRows.length - 1 && styles.cardRowBorder]}
-                activeOpacity={0.7}
+                activeOpacity={row.onPress ? 0.7 : 1}
+                onPress={row.onPress}
               >
                 <View style={styles.cardRowLeft}>
                   <View style={styles.rowIconWrap}>

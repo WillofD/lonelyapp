@@ -4,9 +4,11 @@ export interface User {
   id: string;
   phoneNumber: string;
   name?: string;
-  languages: string[];
+  language: string;
   isFirstCall: boolean;
   createdAt: string;
+  role: 'user' | 'host';
+  agentId?: string | null;
 }
 
 export interface UserState {

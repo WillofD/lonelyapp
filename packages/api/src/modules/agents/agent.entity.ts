@@ -24,6 +24,20 @@ export enum Gender {
   OTHER = 'other',
 }
 
+export enum KycStatus {
+  NOT_SUBMITTED = 'not_submitted',
+  PENDING = 'pending',
+  APPROVED = 'approved',
+  REJECTED = 'rejected',
+}
+
+export enum ApprovalStatus {
+  PENDING = 'pending',
+  APPROVED = 'approved',
+  REJECTED = 'rejected',
+  SUSPENDED = 'suspended',
+}
+
 @Entity('agents')
 export class Agent {
   @PrimaryGeneratedColumn('uuid')
@@ -77,6 +91,46 @@ export class Agent {
 
   @Column({ type: 'boolean', default: true })
   isActive: boolean;
+
+  // Host self-registration fields
+  @Column({ type: 'varchar', length: 36, nullable: true, unique: true })
+  userId: string | null;
+
+  @Column({ type: 'enum', enum: KycStatus, default: KycStatus.NOT_SUBMITTED })
+  kycStatus: KycStatus;
+
+  @Column({ type: 'enum', enum: ApprovalStatus, default: ApprovalStatus.PENDING })
+  approvalStatus: ApprovalStatus;
+
+  @Column({ type: 'boolean', default: false })
+  trainingCompleted: boolean;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  upiId: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  bankAccountName: string | null;
+
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  bankAccountNumber: string | null;
+
+  @Column({ type: 'varchar', length: 11, nullable: true })
+  bankIfsc: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  availabilitySchedule: Record<string, any> | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  kycIdDocUrl: string | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  kycSelfieUrl: string | null;
+
+  @Column({ type: 'date', nullable: true })
+  dateOfBirth: Date | null;
+
+  @Column({ type: 'simple-array', nullable: true })
+  interestTags: string[];
 
   @Column({ type: 'varchar', length: 255, nullable: true })
   deviceToken: string | null;

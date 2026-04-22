@@ -4,24 +4,38 @@ import {
   ActivityIndicator, RefreshControl, Alert, StatusBar,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, CompositeNavigationProp } from '@react-navigation/native';
 import { StackNavigationProp } from '@react-navigation/stack';
+import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { agentsApi, Agent } from '../../services/api/agents.api';
 import { callsApi } from '../../services/api/calls.api';
 import { RootStackParamList } from '../../navigation/RootNavigator';
+import { useAppSelector } from '../../store/hooks';
+import { MainTabParamList } from '../../navigation/MainNavigator';
 import LogoMark from '../../components/LogoMark';
 import { COLORS } from '../../constants/theme';
 import { getAgentAvatar } from '../../utils/avatarUtils';
 
-type NavProp = StackNavigationProp<RootStackParamList, 'Main'>;
+type NavProp = CompositeNavigationProp<
+  BottomTabNavigationProp<MainTabParamList, 'Home'>,
+  StackNavigationProp<RootStackParamList>
+>;
 
-const AgentCard = ({ agent, onCall }: { agent: Agent; onCall: (type: 'audio' | 'video') => void }) => {
+const AgentCard = ({
+  agent,
+  onCall,
+  onViewProfile,
+}: {
+  agent: Agent;
+  onCall: (type: 'audio' | 'video') => void;
+  onViewProfile: () => void;
+}) => {
   const isOnline = agent.status === 'active';
   const isBusy = agent.status === 'busy';
 
   return (
-    <View style={styles.card}>
+    <TouchableOpacity style={styles.card} onPress={onViewProfile} activeOpacity={0.92}>
       {/* Avatar */}
       <View style={[styles.avatarWrap, isOnline && styles.avatarWrapOnline]}>
         <Image
@@ -65,7 +79,7 @@ const AgentCard = ({ agent, onCall }: { agent: Agent; onCall: (type: 'audio' | '
       {/* Call buttons */}
       {isOnline ? (
         <View style={styles.callBtns}>
-          <TouchableOpacity style={styles.videoCallBtn} onPress={() => onCall('video')} activeOpacity={0.8}>
+          <TouchableOpacity style={styles.videoCallBtn} onPress={(e) => { e.stopPropagation?.(); onCall('video'); }} activeOpacity={0.8}>
             <LinearGradient
               colors={['#FF8FA3', '#C84B99']}
               style={styles.callBtnGrad}
@@ -75,7 +89,7 @@ const AgentCard = ({ agent, onCall }: { agent: Agent; onCall: (type: 'audio' | '
               <Ionicons name="videocam" size={15} color="#fff" />
             </LinearGradient>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.audioCallBtn} onPress={() => onCall('audio')} activeOpacity={0.8}>
+          <TouchableOpacity style={styles.audioCallBtn} onPress={(e) => { e.stopPropagation?.(); onCall('audio'); }} activeOpacity={0.8}>
             <Ionicons name="call" size={15} color={COLORS.green} />
           </TouchableOpacity>
         </View>
@@ -84,12 +98,14 @@ const AgentCard = ({ agent, onCall }: { agent: Agent; onCall: (type: 'audio' | '
           <Ionicons name="time-outline" size={20} color={COLORS.textMuted} />
         </View>
       )}
-    </View>
+    </TouchableOpacity>
   );
 };
 
 const HomeScreen = () => {
   const navigation = useNavigation<NavProp>();
+  const userLanguage = useAppSelector(s => s.user.currentUser?.language ?? 'en');
+  const statusOverrides = useAppSelector(s => s.agent.statusOverrides);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -100,7 +116,7 @@ const HomeScreen = () => {
   const loadAgents = useCallback(async (reset = false) => {
     try {
       const currentPage = reset ? 1 : page;
-      const res = await agentsApi.listAgents({ page: currentPage });
+      const res = await agentsApi.listAgents({ page: currentPage, language: userLanguage });
       if (reset) {
         setAgents(res.agents);
         setPage(2);
@@ -117,11 +133,19 @@ const HomeScreen = () => {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [page]);
+  }, [page, userLanguage]);
 
-  useEffect(() => { loadAgents(true); }, []);
+  useEffect(() => { loadAgents(true); }, [userLanguage]);
 
   const onRefresh = () => { setRefreshing(true); loadAgents(true); };
+
+  const handleViewProfile = (agent: Agent) => {
+    navigation.navigate('AgentDetail', {
+      agentId: agent.id,
+      agentName: agent.name,
+      agentImage: agent.profileImage ?? undefined,
+    });
+  };
 
   const handleCall = async (agent: Agent, callType: 'audio' | 'video') => {
     if (actionLoading) return;
@@ -134,11 +158,14 @@ const HomeScreen = () => {
         token: callData.token,
         agoraAppId: callData.agoraAppId,
         callType,
+        agentId: agent.id,
         agentName: agent.name,
         agentImage: agent.profileImage,
         chargedAmount: callData.chargedAmount,
         isFirstCall: callData.isFirstCall,
         remainingBalance: callData.remainingBalance,
+        language: userLanguage,
+        triedAgentIds: [],
       });
     } catch (err: any) {
       Alert.alert('Cannot Call', err?.response?.data?.message || 'Could not start call');
@@ -151,14 +178,14 @@ const HomeScreen = () => {
     if (actionLoading) return;
     setActionLoading(true);
     try {
-      const match = await agentsApi.findMatch();
+      const match = await agentsApi.findMatch({ language: userLanguage });
       Alert.alert(
         '✨ Match Found!',
         `${match.name}, ${match.age}\n\n${match.matchReason}\n\nFirst call ₹${match.chargeAmount}`,
         [
           { text: 'Skip', style: 'cancel' },
-          { text: '📹 Video Call', onPress: () => handleCall({ ...match, id: match.agentId } as any, 'video') },
-          { text: '📞 Audio Call', onPress: () => handleCall({ ...match, id: match.agentId } as any, 'audio') },
+          { text: '📹 Video Call', onPress: () => handleCall({ ...match, id: match.agentId, profileImage: match.profileImage } as any, 'video') },
+          { text: '📞 Audio Call', onPress: () => handleCall({ ...match, id: match.agentId, profileImage: match.profileImage } as any, 'audio') },
         ]
       );
     } catch (err: any) {
@@ -179,7 +206,7 @@ const HomeScreen = () => {
     );
   }
 
-  const onlineCount = agents.filter(a => a.status === 'active').length;
+  const onlineCount = agents.filter(a => (statusOverrides[a.id] ?? a.status) === 'active').length;
 
   return (
     <View style={styles.container}>
@@ -208,9 +235,17 @@ const HomeScreen = () => {
       <FlatList
         data={agents}
         keyExtractor={a => a.id}
-        renderItem={({ item }) => (
-          <AgentCard agent={item} onCall={(type) => handleCall(item, type)} />
-        )}
+        renderItem={({ item }) => {
+          const liveStatus = statusOverrides[item.id];
+          const agent = liveStatus ? { ...item, status: liveStatus } : item;
+          return (
+            <AgentCard
+              agent={agent}
+              onCall={(type) => handleCall(agent, type)}
+              onViewProfile={() => handleViewProfile(agent)}
+            />
+          );
+        }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}

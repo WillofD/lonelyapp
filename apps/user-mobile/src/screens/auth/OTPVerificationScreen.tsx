@@ -9,9 +9,6 @@ import { StackNavigationProp } from '@react-navigation/stack';
 import { Ionicons } from '@expo/vector-icons';
 import { AuthStackParamList } from '../../navigation/AuthNavigator';
 import { authApi } from '../../services/api';
-import { useAppDispatch } from '../../store/hooks';
-import { setCredentials } from '../../store/slices/authSlice';
-import { setUser } from '../../store/slices/userSlice';
 import { COLORS } from '../../constants/theme';
 
 type RoutePropType = RouteProp<AuthStackParamList, 'OTPVerification'>;
@@ -20,7 +17,6 @@ type Nav = StackNavigationProp<AuthStackParamList, 'OTPVerification'>;
 const OTPVerificationScreen = () => {
   const route = useRoute<RoutePropType>();
   const navigation = useNavigation<Nav>();
-  const dispatch = useAppDispatch();
   const { phoneNumber } = route.params;
 
   const [otp, setOtp] = useState('');
@@ -34,20 +30,14 @@ const OTPVerificationScreen = () => {
     try {
       const data = await authApi.verifyOTP(phoneNumber, otp);
 
-      dispatch(setCredentials({
+      // Don't set isAuthenticated yet — navigate to language selection first
+      navigation.navigate('LanguageSelection', {
         accessToken: data.tokens.accessToken,
         refreshToken: data.tokens.refreshToken,
         userId: data.user.id,
         phoneNumber: data.user.phone,
-      }));
-      dispatch(setUser({
-        id: data.user.id,
-        phoneNumber: data.user.phone,
-        name: data.user.name ?? undefined,
-        languages: ['en'],
         isFirstCall: data.user.isFirstCall,
-        createdAt: new Date().toISOString(),
-      }));
+      });
     } catch (err: any) {
       Alert.alert('Invalid Code', err?.response?.data?.message || 'Please check the code and try again');
       setOtp('');

@@ -5,13 +5,28 @@ import OnboardingScreen from '../screens/auth/OnboardingScreen';
 import PhoneLoginScreen from '../screens/auth/PhoneLoginScreen';
 import OTPVerificationScreen from '../screens/auth/OTPVerificationScreen';
 import LanguageSelectionScreen from '../screens/auth/LanguageSelectionScreen';
+import RolePickerScreen from '../screens/auth/RolePickerScreen';
 
 export type AuthStackParamList = {
   Splash: undefined;
   Onboarding: undefined;
   PhoneLogin: undefined;
   OTPVerification: { phoneNumber: string };
-  LanguageSelection: undefined;
+  LanguageSelection: {
+    accessToken: string;
+    refreshToken: string;
+    userId: string;
+    phoneNumber: string;
+    isFirstCall: boolean;
+  };
+  RolePicker: {
+    accessToken: string;
+    refreshToken: string;
+    userId: string;
+    phoneNumber: string;
+    isFirstCall: boolean;
+    language: string;
+  };
 };
 
 const Stack = createStackNavigator<AuthStackParamList>();
@@ -24,6 +39,7 @@ const AuthNavigator = () => {
       <Stack.Screen name="PhoneLogin" component={PhoneLoginScreen} />
       <Stack.Screen name="OTPVerification" component={OTPVerificationScreen} />
       <Stack.Screen name="LanguageSelection" component={LanguageSelectionScreen} />
+      <Stack.Screen name="RolePicker" component={RolePickerScreen} />
     </Stack.Navigator>
   );
 };

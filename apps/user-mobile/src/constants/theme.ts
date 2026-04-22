@@ -7,6 +7,8 @@ export const COLORS = {
   primary: '#FF6B9D',
   primaryDark: '#C94B80',
   primaryGlow: 'rgba(255, 107, 157, 0.22)',
+  teal: '#43C6AC',
+  tealDark: '#2A9B85',
   gold: '#FFB347',
   green: '#00D46A',
   red: '#FF4D4D',

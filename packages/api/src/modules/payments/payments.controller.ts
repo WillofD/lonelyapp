@@ -1,10 +1,11 @@
-import { Controller, Post, Body, UseGuards } from '@nestjs/common';
+import { Controller, Post, Body, UseGuards, Headers, RawBodyRequest, Req } from '@nestjs/common';
 import {
   ApiTags,
   ApiOperation,
   ApiResponse,
   ApiBearerAuth,
 } from '@nestjs/swagger';
+import { Public } from '../auth/decorators';
 import { PaymentsService } from './payments.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators';
@@ -61,5 +62,18 @@ export class PaymentsController {
     @Body() dto: VerifyPaymentDto,
   ): Promise<VerifyPaymentResponseDto> {
     return this.paymentsService.verifyPayment(user.id, dto);
+  }
+
+  @Post('webhook')
+  @Public()
+  @ApiOperation({ summary: 'Razorpay server-side webhook' })
+  @ApiResponse({ status: 200, description: 'Webhook processed' })
+  async handleWebhook(
+    @Req() req: RawBodyRequest<any>,
+    @Headers('x-razorpay-signature') signature: string,
+  ): Promise<{ received: boolean }> {
+    const rawBody = req.rawBody?.toString() ?? JSON.stringify(req.body);
+    await this.paymentsService.handleWebhook(rawBody, signature);
+    return { received: true };
   }
 }

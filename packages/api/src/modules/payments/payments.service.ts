@@ -200,4 +200,49 @@ export class PaymentsService {
       order: { createdAt: 'DESC' },
     });
   }
+
+  /**
+   * Handle Razorpay webhook (server-side payment confirmation)
+   */
+  async handleWebhook(rawBody: string, signature: string): Promise<void> {
+    const secret = this.configService.get('RAZORPAY_WEBHOOK_SECRET');
+    if (secret) {
+      const expected = crypto
+        .createHmac('sha256', secret)
+        .update(rawBody)
+        .digest('hex');
+      if (expected !== signature) {
+        this.logger.warn('Razorpay webhook signature mismatch — ignored');
+        return;
+      }
+    }
+
+    let event: any;
+    try {
+      event = JSON.parse(rawBody);
+    } catch {
+      return;
+    }
+
+    if (event.event === 'payment.captured') {
+      const payload = event.payload?.payment?.entity;
+      const orderId = payload?.order_id;
+      const paymentId = payload?.id;
+      if (!orderId || !paymentId) return;
+
+      const payment = await this.paymentRepository.findOne({
+        where: { razorpayOrderId: orderId },
+      });
+      if (!payment || payment.status === PaymentStatus.CAPTURED) return;
+
+      payment.razorpayPaymentId = paymentId;
+      payment.status = PaymentStatus.CAPTURED;
+      payment.paidAt = new Date();
+      payment.razorpayResponse = payload;
+      await this.paymentRepository.save(payment);
+
+      await this.walletService.addMoney(payment.userId, payment.amount, payment.id);
+      this.logger.log(`Webhook: credited ₹${payment.amount} to user ${payment.userId}`);
+    }
+  }
 }

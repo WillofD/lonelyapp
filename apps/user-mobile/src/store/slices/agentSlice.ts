@@ -15,6 +15,7 @@ export interface Agent {
 export interface AgentState {
   agents: Agent[];
   selectedAgent: Agent | null;
+  statusOverrides: Record<string, 'active' | 'busy' | 'offline'>;
   isLoading: boolean;
   error: string | null;
 }
@@ -22,6 +23,7 @@ export interface AgentState {
 const initialState: AgentState = {
   agents: [],
   selectedAgent: null,
+  statusOverrides: {},
   isLoading: false,
   error: null,
 };
@@ -58,9 +60,13 @@ const agentSlice = createSlice({
       state.error = action.payload;
       state.isLoading = false;
     },
+    setAgentStatusOverride: (state, action: PayloadAction<{ agentId: string; status: 'active' | 'busy' | 'offline' }>) => {
+      state.statusOverrides[action.payload.agentId] = action.payload.status;
+    },
     clearAgents: state => {
       state.agents = [];
       state.selectedAgent = null;
+      state.statusOverrides = {};
       state.isLoading = false;
       state.error = null;
     },
@@ -72,6 +78,7 @@ export const {
   addAgents,
   setSelectedAgent,
   updateAgentStatus,
+  setAgentStatusOverride,
   setAgentLoading,
   setAgentError,
   clearAgents,

@@ -1,6 +1,8 @@
 import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
+import { store } from '../../store';
+import { logout } from '../../store/slices/authSlice';
 
 const API_BASE_URL =
   Constants.expoConfig?.extra?.apiUrl ||
@@ -68,13 +70,9 @@ apiClient.interceptors.response.use(
           return apiClient(originalRequest);
         }
       } catch (refreshError) {
-        // Refresh failed, clear tokens and redirect to login
         await SecureStore.deleteItemAsync('accessToken');
         await SecureStore.deleteItemAsync('refreshToken');
-
-        // You can emit an event here to redirect to login
-        // EventEmitter.emit('UNAUTHORIZED');
-
+        store.dispatch(logout());
         return Promise.reject(refreshError);
       }
     }

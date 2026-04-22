@@ -43,6 +43,8 @@ export class WebsocketGateway
 
   private readonly logger = new Logger(WebsocketGateway.name);
   private connectedClients: Map<string, AuthenticatedSocket> = new Map();
+  // callId → initiating userId (for routing accept/reject back to user)
+  private pendingCalls: Map<string, string> = new Map();
 
   constructor(
     private jwtService: JwtService,
@@ -125,12 +127,20 @@ export class WebsocketGateway
   // ==================== CALL EVENTS ====================
 
   /**
-   * Send call initiation to specific agent
+   * Notify host of incoming call. agentUserId is the host's user ID (not agent profile ID).
    */
-  sendCallInitiated(data: CallInitiatedEventDto) {
-    const targetRoom = `user:${data.agentId}`;
-    this.server.to(targetRoom).emit('call:initiated', data);
-    this.logger.log(`Call initiated sent to agent: ${data.agentId}`);
+  sendCallIncoming(agentUserId: string, data: {
+    callId: string;
+    userId: string;
+    userName: string;
+    callType: string;
+    channelName: string;
+    token: string;
+    agoraAppId: string;
+  }) {
+    this.pendingCalls.set(data.callId, data.userId);
+    this.server.to(`user:${agentUserId}`).emit('call:incoming', data);
+    this.logger.log(`Incoming call sent to host ${agentUserId} | callId: ${data.callId}`);
   }
 
   /**
@@ -199,6 +209,32 @@ export class WebsocketGateway
   }
 
   // ==================== MESSAGE HANDLERS ====================
+
+  @SubscribeMessage('call:accept')
+  handleCallAccept(
+    @ConnectedSocket() client: AuthenticatedSocket,
+    @MessageBody() data: { callId: string },
+  ) {
+    const userId = this.pendingCalls.get(data.callId);
+    if (userId) {
+      this.server.to(`user:${userId}`).emit('call:accepted', { callId: data.callId });
+      this.pendingCalls.delete(data.callId);
+      this.logger.log(`Call accepted: ${data.callId} → user ${userId}`);
+    }
+  }
+
+  @SubscribeMessage('call:reject')
+  handleCallReject(
+    @ConnectedSocket() client: AuthenticatedSocket,
+    @MessageBody() data: { callId: string; reason?: string },
+  ) {
+    const userId = this.pendingCalls.get(data.callId);
+    if (userId) {
+      this.server.to(`user:${userId}`).emit('call:rejected', { callId: data.callId, reason: data.reason });
+      this.pendingCalls.delete(data.callId);
+      this.logger.log(`Call rejected: ${data.callId} → user ${userId}`);
+    }
+  }
 
   @SubscribeMessage('ping')
   handlePing(@ConnectedSocket() client: AuthenticatedSocket) {

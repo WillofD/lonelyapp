@@ -2,13 +2,12 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, FlatList, StatusBar } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { useAppDispatch } from '../../store/hooks';
-import { setCredentials } from '../../store/slices/authSlice';
-import { setUser } from '../../store/slices/userSlice';
-import * as SecureStore from 'expo-secure-store';
+import { useRoute, RouteProp, useNavigation } from '@react-navigation/native';
+import { StackNavigationProp } from '@react-navigation/stack';
+import { AuthStackParamList } from '../../navigation/AuthNavigator';
 import { COLORS } from '../../constants/theme';
 
-const LANGUAGES = [
+export const LANGUAGES = [
   { id: 'en', name: 'English', native: 'English', flag: '🇬🇧' },
   { id: 'hi', name: 'Hindi', native: 'हिन्दी', flag: '🇮🇳' },
   { id: 'ta', name: 'Tamil', native: 'தமிழ்', flag: '🇮🇳' },
@@ -19,55 +18,34 @@ const LANGUAGES = [
   { id: 'bn', name: 'Bengali', native: 'বাংলা', flag: '🇮🇳' },
 ];
 
+export const LANGUAGE_LABELS: Record<string, string> = Object.fromEntries(
+  LANGUAGES.map(l => [l.id, l.name])
+);
+
+type RouteType = RouteProp<AuthStackParamList, 'LanguageSelection'>;
+type Nav = StackNavigationProp<AuthStackParamList, 'LanguageSelection'>;
+
 const LanguageSelectionScreen = () => {
-  const dispatch = useAppDispatch();
-  const [selectedLanguages, setSelectedLanguages] = useState<string[]>([]);
+  const route = useRoute<RouteType>();
+  const navigation = useNavigation<Nav>();
+  const { accessToken, refreshToken, userId, phoneNumber, isFirstCall } = route.params;
+
+  const [selectedLanguage, setSelectedLanguage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  const toggleLanguage = (languageId: string) => {
-    if (selectedLanguages.includes(languageId)) {
-      setSelectedLanguages(selectedLanguages.filter(id => id !== languageId));
-    } else {
-      setSelectedLanguages([...selectedLanguages, languageId]);
-    }
-  };
-
   const handleContinue = async () => {
-    if (selectedLanguages.length === 0) {
-      return;
-    }
-
+    if (!selectedLanguage) return;
     setIsLoading(true);
-
-    // TODO: Call API to save language preferences
-    // For now, mock login
-    const mockTokens = {
-      accessToken: 'mock-access-token',
-      refreshToken: 'mock-refresh-token',
-      userId: 'mock-user-id',
-      phoneNumber: '+919876543210',
-    };
-
-    const mockUser = {
-      id: 'mock-user-id',
-      phoneNumber: '+919876543210',
-      languages: selectedLanguages,
-      isFirstCall: true,
-      createdAt: new Date().toISOString(),
-    };
-
-    // Store tokens
-    await SecureStore.setItemAsync('accessToken', mockTokens.accessToken);
-    await SecureStore.setItemAsync('refreshToken', mockTokens.refreshToken);
-
-    // Update Redux store
-    dispatch(setCredentials(mockTokens));
-    dispatch(setUser(mockUser));
-
+    navigation.navigate('RolePicker', {
+      accessToken,
+      refreshToken,
+      userId,
+      phoneNumber,
+      isFirstCall,
+      language: selectedLanguage,
+    });
     setIsLoading(false);
   };
-
-  const hasSelection = selectedLanguages.length > 0;
 
   return (
     <View style={styles.container}>
@@ -78,8 +56,8 @@ const LanguageSelectionScreen = () => {
       />
 
       <View style={styles.header}>
-        <Text style={styles.title}>Choose Your Languages</Text>
-        <Text style={styles.sub}>We'll match you with companions who speak your language</Text>
+        <Text style={styles.title}>Choose Your Language</Text>
+        <Text style={styles.sub}>We'll show you companions who speak your language</Text>
       </View>
 
       <FlatList
@@ -89,11 +67,11 @@ const LanguageSelectionScreen = () => {
         contentContainerStyle={styles.grid}
         columnWrapperStyle={styles.gridRow}
         renderItem={({ item }) => {
-          const isSelected = selectedLanguages.includes(item.id);
+          const isSelected = selectedLanguage === item.id;
           return (
             <TouchableOpacity
               style={[styles.langCard, isSelected && styles.langCardSelected]}
-              onPress={() => toggleLanguage(item.id)}
+              onPress={() => setSelectedLanguage(item.id)}
               activeOpacity={0.8}
             >
               {isSelected && (
@@ -120,27 +98,22 @@ const LanguageSelectionScreen = () => {
       />
 
       <View style={styles.footer}>
-        {hasSelection && (
-          <Text style={styles.selectedCount}>
-            {selectedLanguages.length} language{selectedLanguages.length > 1 ? 's' : ''} selected
-          </Text>
-        )}
         <TouchableOpacity
-          style={[styles.button, (isLoading || !hasSelection) && styles.buttonDisabled]}
+          style={[styles.button, (isLoading || !selectedLanguage) && styles.buttonDisabled]}
           onPress={handleContinue}
-          disabled={isLoading || !hasSelection}
+          disabled={isLoading || !selectedLanguage}
           activeOpacity={0.85}
         >
           <LinearGradient
-            colors={hasSelection ? ['#FF8FA3', '#FF6B9D', '#C84B99'] : [COLORS.surface2, COLORS.surface2]}
+            colors={selectedLanguage ? ['#FF8FA3', '#FF6B9D', '#C84B99'] : [COLORS.surface2, COLORS.surface2]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={styles.buttonGrad}
           >
-            <Text style={[styles.buttonText, !hasSelection && styles.buttonTextDim]}>
+            <Text style={[styles.buttonText, !selectedLanguage && styles.buttonTextDim]}>
               {isLoading ? 'Setting up...' : 'Continue'}
             </Text>
-            <Ionicons name="arrow-forward" size={20} color={hasSelection ? '#fff' : COLORS.textMuted} />
+            <Ionicons name="arrow-forward" size={20} color={selectedLanguage ? '#fff' : COLORS.textMuted} />
           </LinearGradient>
         </TouchableOpacity>
       </View>
@@ -172,7 +145,6 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primary, alignItems: 'center', justifyContent: 'center',
   },
   footer: { paddingHorizontal: 28, paddingBottom: 44 },
-  selectedCount: { color: COLORS.textSecondary, fontSize: 13, textAlign: 'center', marginBottom: 14 },
   button: { borderRadius: 18, overflow: 'hidden' },
   buttonDisabled: { opacity: 0.65 },
   buttonGrad: {

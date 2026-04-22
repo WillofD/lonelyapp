@@ -18,6 +18,7 @@ import userReducer from './slices/userSlice';
 import agentReducer from './slices/agentSlice';
 import walletReducer from './slices/walletSlice';
 import callReducer from './slices/callSlice';
+import hostReducer from './slices/hostSlice';
 
 const rootReducer = combineReducers({
   auth: authReducer,
@@ -25,13 +26,14 @@ const rootReducer = combineReducers({
   agent: agentReducer,
   wallet: walletReducer,
   call: callReducer,
+  host: hostReducer,
 });
 
 const persistConfig = {
   key: 'root',
   version: 1,
   storage: AsyncStorage,
-  whitelist: ['auth', 'user'], // Only persist auth and user data
+  whitelist: ['auth', 'user', 'host'], // Persist auth, user, and host profile
   blacklist: ['agent', 'call'], // Don't persist real-time data
 };
 

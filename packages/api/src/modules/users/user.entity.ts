@@ -32,6 +32,12 @@ export class User {
   @Column({ type: 'varchar', length: 10, default: 'en' })
   language: string;
 
+  @Column({ type: 'varchar', length: 10, default: 'user' })
+  role: 'user' | 'host';
+
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  agentId: string | null;
+
   @Column({ type: 'boolean', default: true })
   isFirstCall: boolean;
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, Alert,
-  StatusBar, SafeAreaView, Image, Dimensions,
+  StatusBar, SafeAreaView, Image, Dimensions, ActivityIndicator,
 } from 'react-native';
 import {
   createAgoraRtcEngine,
@@ -14,17 +14,21 @@ import {
 import { StackScreenProps } from '@react-navigation/stack';
 import { RootStackParamList } from '../../navigation/RootNavigator';
 import { callsApi } from '../../services/api/calls.api';
+import { agentsApi } from '../../services/api/agents.api';
+import { socketService } from '../../services/socket/SocketService';
 
 type Props = StackScreenProps<RootStackParamList, 'Call'>;
 
 const { width, height } = Dimensions.get('window');
 const PINK = '#FF6B9D';
+const MAX_FALLBACK_ATTEMPTS = 5;
 
 const CallScreen = ({ route, navigation }: Props) => {
   const {
     callId, channelName, token, agoraAppId,
-    callType, agentName, agentImage,
+    callType, agentId, agentName, agentImage,
     chargedAmount, isFirstCall, remainingBalance,
+    language, triedAgentIds = [],
   } = route.params;
 
   const engine = useRef<IRtcEngine | null>(null);
@@ -37,14 +41,87 @@ const CallScreen = ({ route, navigation }: Props) => {
   const [balance, setBalance] = useState(remainingBalance);
   const [ending, setEnding] = useState(false);
   const [lowBalance, setLowBalance] = useState(false);
+  const [rerouting, setRerouting] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const localUid = useRef(Math.floor(Math.random() * 1000000));
+  // track if agent ever joined — if so, don't auto-route on disconnect
+  const agentJoinedRef = useRef(false);
+  const reroutingRef = useRef(false);
 
   const formatTime = (secs: number) => {
     const m = Math.floor(secs / 60).toString().padStart(2, '0');
     const s = (secs % 60).toString().padStart(2, '0');
     return `${m}:${s}`;
   };
+
+  const cleanupEngine = useCallback(() => {
+    timerRef.current && clearInterval(timerRef.current);
+    engine.current?.leaveChannel();
+    engine.current?.release();
+    engine.current = null;
+  }, []);
+
+  // Auto-route to the next available agent in the same language
+  const rerouteToNextAgent = useCallback(async () => {
+    if (reroutingRef.current) return;
+    reroutingRef.current = true;
+    setRerouting(true);
+
+    const alreadyTried = [...triedAgentIds, agentId];
+
+    if (alreadyTried.length >= MAX_FALLBACK_ATTEMPTS) {
+      setRerouting(false);
+      reroutingRef.current = false;
+      Alert.alert(
+        'No Companions Available',
+        'All available companions are busy right now. Please try again in a moment.',
+        [{ text: 'OK', onPress: () => navigation.goBack() }],
+      );
+      return;
+    }
+
+    try {
+      const res = await agentsApi.getAvailableAgents({ language });
+      const nextAgent = res.agents.find(
+        a => a.status === 'active' && !alreadyTried.includes(a.id),
+      );
+
+      if (!nextAgent) {
+        setRerouting(false);
+        reroutingRef.current = false;
+        Alert.alert(
+          'No Companions Available',
+          'All companions in your language are busy. Please try again shortly.',
+          [{ text: 'OK', onPress: () => navigation.goBack() }],
+        );
+        return;
+      }
+
+      cleanupEngine();
+
+      const callData = await callsApi.initiateCall(nextAgent.id, callType);
+      navigation.replace('Call', {
+        callId: callData.callId,
+        channelName: callData.channelName,
+        token: callData.token,
+        agoraAppId: callData.agoraAppId,
+        callType,
+        agentId: nextAgent.id,
+        agentName: nextAgent.name,
+        agentImage: nextAgent.profileImage ?? undefined,
+        chargedAmount: callData.chargedAmount,
+        isFirstCall: callData.isFirstCall,
+        remainingBalance: callData.remainingBalance,
+        language,
+        triedAgentIds: alreadyTried,
+      });
+    } catch {
+      setRerouting(false);
+      reroutingRef.current = false;
+      Alert.alert('Error', 'Could not connect to next companion. Please try again.');
+      navigation.goBack();
+    }
+  }, [agentId, triedAgentIds, language, callType, cleanupEngine, navigation]);
 
   const initAgora = useCallback(async () => {
     try {
@@ -56,7 +133,10 @@ const CallScreen = ({ route, navigation }: Props) => {
           setJoined(true);
           timerRef.current = setInterval(() => setDuration(d => d + 1), 1000);
         },
-        onUserJoined: (connection, uid) => setRemoteUid(uid),
+        onUserJoined: (connection, uid) => {
+          agentJoinedRef.current = true;
+          setRemoteUid(uid);
+        },
         onUserOffline: () => setRemoteUid(null),
         onError: (err) => {
           if (!ending) Alert.alert('Call Error', `Agora error: ${err}`);
@@ -71,7 +151,6 @@ const CallScreen = ({ route, navigation }: Props) => {
         engine.current.setEnableSpeakerphone(true);
       }
 
-      // Empty token = no-auth mode (App Certificate disabled in Agora console)
       await engine.current.joinChannel(token || '', channelName, localUid.current, {
         channelProfile: ChannelProfileType.ChannelProfileCommunication,
         clientRoleType: ClientRoleType.ClientRoleBroadcaster,
@@ -91,14 +170,23 @@ const CallScreen = ({ route, navigation }: Props) => {
     };
   }, []);
 
-  // Low balance warning at 30s before next 5-min interval
+  // Listen for agent rejection — only auto-route if agent never actually joined
+  useEffect(() => {
+    const unsub = socketService.onCallRejected((data) => {
+      if (data.callId !== callId) return;
+      if (agentJoinedRef.current) return; // call was live; treat as normal end
+      rerouteToNextAgent();
+    });
+    return unsub;
+  }, [callId, rerouteToNextAgent]);
+
   useEffect(() => {
     if (balance < 10) setLowBalance(true);
     else setLowBalance(false);
   }, [balance]);
 
   const handleEndCall = async () => {
-    if (ending) return;
+    if (ending || rerouting) return;
     setEnding(true);
     timerRef.current && clearInterval(timerRef.current);
     try {
@@ -140,8 +228,17 @@ const CallScreen = ({ route, navigation }: Props) => {
     <View style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#000" />
 
+      {/* Rerouting overlay */}
+      {rerouting && (
+        <View style={styles.rerouteOverlay}>
+          <ActivityIndicator size="large" color={PINK} />
+          <Text style={styles.rerouteTitle}>Finding next companion...</Text>
+          <Text style={styles.rerouteSub}>Connecting you automatically</Text>
+        </View>
+      )}
+
       {/* Video background */}
-      {callType === 'video' ? (
+      {!rerouting && callType === 'video' ? (
         <>
           {remoteUid != null ? (
             <RtcSurfaceView
@@ -158,7 +255,6 @@ const CallScreen = ({ route, navigation }: Props) => {
             </View>
           )}
 
-          {/* Local PiP */}
           {joined && !cameraOff && (
             <RtcSurfaceView
               canvas={{ uid: 0, sourceType: VideoSourceType.VideoSourceCamera }}
@@ -166,8 +262,7 @@ const CallScreen = ({ route, navigation }: Props) => {
             />
           )}
         </>
-      ) : (
-        // Audio call background
+      ) : !rerouting ? (
         <View style={styles.audioBg}>
           {agentImage
             ? <Image source={{ uri: agentImage }} style={styles.audioAvatar} />
@@ -176,75 +271,85 @@ const CallScreen = ({ route, navigation }: Props) => {
           <Text style={styles.audioAgentName}>{agentName}</Text>
           <Text style={styles.audioStatus}>{remoteUid != null ? 'Connected' : 'Connecting...'}</Text>
         </View>
+      ) : null}
+
+      {!rerouting && (
+        <>
+          {/* Top overlay */}
+          <SafeAreaView style={styles.topOverlay}>
+            <View style={styles.topRow}>
+              <View>
+                <Text style={styles.agentNameText}>{agentName}</Text>
+                <Text style={styles.timerText}>{formatTime(duration)}</Text>
+              </View>
+              <View style={styles.balancePill}>
+                <Text style={styles.balanceText}>₹{balance.toFixed(2)}</Text>
+              </View>
+            </View>
+
+            {isFirstCall && duration < 10 && (
+              <View style={styles.firstCallBanner}>
+                <Text style={styles.firstCallText}>🎉 First call — only ₹1 for 5 minutes!</Text>
+              </View>
+            )}
+          </SafeAreaView>
+
+          {lowBalance && (
+            <View style={styles.lowBalanceBar}>
+              <Text style={styles.lowBalanceText}>⚠️ Low balance! Add credits to continue calling.</Text>
+            </View>
+          )}
+
+          {/* Bottom controls */}
+          <SafeAreaView style={styles.controls}>
+            <View style={styles.controlRow}>
+              <TouchableOpacity style={[styles.ctrlBtn, muted && styles.ctrlBtnActive]} onPress={toggleMute}>
+                <Text style={styles.ctrlIcon}>{muted ? '🔇' : '🎤'}</Text>
+                <Text style={styles.ctrlLabel}>{muted ? 'Unmute' : 'Mute'}</Text>
+              </TouchableOpacity>
+
+              {callType === 'video' && (
+                <TouchableOpacity style={[styles.ctrlBtn, cameraOff && styles.ctrlBtnActive]} onPress={toggleCamera}>
+                  <Text style={styles.ctrlIcon}>{cameraOff ? '📷' : '📹'}</Text>
+                  <Text style={styles.ctrlLabel}>{cameraOff ? 'Show' : 'Hide'}</Text>
+                </TouchableOpacity>
+              )}
+
+              {callType === 'audio' && (
+                <TouchableOpacity style={[styles.ctrlBtn, !speakerOn && styles.ctrlBtnActive]} onPress={toggleSpeaker}>
+                  <Text style={styles.ctrlIcon}>{speakerOn ? '🔊' : '🔈'}</Text>
+                  <Text style={styles.ctrlLabel}>Speaker</Text>
+                </TouchableOpacity>
+              )}
+
+              {callType === 'video' && (
+                <TouchableOpacity style={styles.ctrlBtn} onPress={switchCamera}>
+                  <Text style={styles.ctrlIcon}>🔄</Text>
+                  <Text style={styles.ctrlLabel}>Flip</Text>
+                </TouchableOpacity>
+              )}
+
+              <TouchableOpacity style={styles.endBtn} onPress={handleEndCall} disabled={ending}>
+                <Text style={styles.endIcon}>📵</Text>
+                <Text style={styles.endLabel}>End</Text>
+              </TouchableOpacity>
+            </View>
+          </SafeAreaView>
+        </>
       )}
-
-      {/* Top overlay */}
-      <SafeAreaView style={styles.topOverlay}>
-        <View style={styles.topRow}>
-          <View>
-            <Text style={styles.agentNameText}>{agentName}</Text>
-            <Text style={styles.timerText}>{formatTime(duration)}</Text>
-          </View>
-          <View style={styles.balancePill}>
-            <Text style={styles.balanceText}>₹{balance.toFixed(2)}</Text>
-          </View>
-        </View>
-
-        {isFirstCall && duration < 10 && (
-          <View style={styles.firstCallBanner}>
-            <Text style={styles.firstCallText}>🎉 First call — only ₹1 for 5 minutes!</Text>
-          </View>
-        )}
-      </SafeAreaView>
-
-      {/* Low balance warning */}
-      {lowBalance && (
-        <View style={styles.lowBalanceBar}>
-          <Text style={styles.lowBalanceText}>⚠️ Low balance! Add credits to continue calling.</Text>
-        </View>
-      )}
-
-      {/* Bottom controls */}
-      <SafeAreaView style={styles.controls}>
-        <View style={styles.controlRow}>
-          <TouchableOpacity style={[styles.ctrlBtn, muted && styles.ctrlBtnActive]} onPress={toggleMute}>
-            <Text style={styles.ctrlIcon}>{muted ? '🔇' : '🎤'}</Text>
-            <Text style={styles.ctrlLabel}>{muted ? 'Unmute' : 'Mute'}</Text>
-          </TouchableOpacity>
-
-          {callType === 'video' && (
-            <TouchableOpacity style={[styles.ctrlBtn, cameraOff && styles.ctrlBtnActive]} onPress={toggleCamera}>
-              <Text style={styles.ctrlIcon}>{cameraOff ? '📷' : '📹'}</Text>
-              <Text style={styles.ctrlLabel}>{cameraOff ? 'Show' : 'Hide'}</Text>
-            </TouchableOpacity>
-          )}
-
-          {callType === 'audio' && (
-            <TouchableOpacity style={[styles.ctrlBtn, !speakerOn && styles.ctrlBtnActive]} onPress={toggleSpeaker}>
-              <Text style={styles.ctrlIcon}>{speakerOn ? '🔊' : '🔈'}</Text>
-              <Text style={styles.ctrlLabel}>Speaker</Text>
-            </TouchableOpacity>
-          )}
-
-          {callType === 'video' && (
-            <TouchableOpacity style={styles.ctrlBtn} onPress={switchCamera}>
-              <Text style={styles.ctrlIcon}>🔄</Text>
-              <Text style={styles.ctrlLabel}>Flip</Text>
-            </TouchableOpacity>
-          )}
-
-          <TouchableOpacity style={styles.endBtn} onPress={handleEndCall} disabled={ending}>
-            <Text style={styles.endIcon}>📵</Text>
-            <Text style={styles.endLabel}>End</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000' },
+
+  rerouteOverlay: {
+    flex: 1, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#0d0e1c', gap: 16,
+  },
+  rerouteTitle: { color: '#fff', fontSize: 20, fontWeight: '700', marginTop: 8 },
+  rerouteSub: { color: 'rgba(255,255,255,0.5)', fontSize: 14 },
 
   remoteVideo: { position: 'absolute', width, height },
   localVideo: {

@@ -9,6 +9,7 @@ import { CallRating } from './call-rating.entity';
 import { WalletModule } from '../wallet/wallet.module';
 import { AgentsModule } from '../agents/agents.module';
 import { AgoraModule } from '../agora/agora.module';
+import { WebsocketModule } from '../websocket/websocket.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { AgoraModule } from '../agora/agora.module';
     WalletModule,
     AgentsModule,
     AgoraModule,
+    WebsocketModule,
   ],
   controllers: [CallsController],
   providers: [CallsService, BillingProcessor],

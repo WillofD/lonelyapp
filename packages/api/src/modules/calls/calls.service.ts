@@ -15,6 +15,7 @@ import { CallRating } from './call-rating.entity';
 import { WalletService } from '../wallet/wallet.service';
 import { AgentsService } from '../agents/agents.service';
 import { AgoraService } from '../agora/agora.service';
+import { WebsocketGateway } from '../websocket/websocket.gateway';
 import {
   BILLING_QUEUE,
   RECURRING_CHARGE_JOB,
@@ -45,6 +46,7 @@ export class CallsService {
     private walletService: WalletService,
     private agentsService: AgentsService,
     private agoraService: AgoraService,
+    private wsGateway: WebsocketGateway,
   ) {
     this.firstCallRate = parseFloat(
       this.configService.get('FIRST_CALL_RATE') || '1.00',
@@ -119,6 +121,19 @@ export class CallsService {
 
     // Deduct initial charge using the real call UUID
     await this.walletService.deductCallCharge(userId, chargeAmount, call.id);
+
+    // Notify host of incoming call via socket
+    if (agent.userId) {
+      this.wsGateway.sendCallIncoming(agent.userId, {
+        callId: call.id,
+        userId,
+        userName: 'User',
+        callType,
+        channelName,
+        token: agoraToken,
+        agoraAppId: this.agoraService.getAppId(),
+      });
+    }
 
     // Schedule recurring billing every 5 minutes (skip for first call)
     if (!isFirstCall) {
